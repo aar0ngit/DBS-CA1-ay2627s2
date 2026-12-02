@@ -38,6 +38,11 @@ async function handleUpdateReview(e) {
       body: JSON.stringify({ reviewId, rating, reviewText }),
     });
 
+    if (res.status === 401 || res.status === 403) {
+      logout();
+      return;
+    }
+
     const data = await res.json();
     if (data.success) {
       showMessage(msgEl, data.message || "Review updated successfully.", "success");

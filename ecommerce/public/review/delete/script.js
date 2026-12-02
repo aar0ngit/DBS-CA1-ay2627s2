@@ -22,6 +22,10 @@ async function handleDeleteReview(e) {
   const msgEl = document.getElementById("message");
   const reviewId = document.getElementById("reviewId").value;
 
+  if (reviewId && !window.confirm(`Delete review #${reviewId}? This also removes its comments.`)) {
+    return;
+  }
+
   try {
     const res = await fetch("/api/review/delete", {
       method: "DELETE",
@@ -31,6 +35,11 @@ async function handleDeleteReview(e) {
       },
       body: JSON.stringify({ reviewId }),
     });
+
+    if (res.status === 401 || res.status === 403) {
+      logout();
+      return;
+    }
 
     const data = await res.json();
     if (data.success) {

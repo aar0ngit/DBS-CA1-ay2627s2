@@ -22,6 +22,10 @@ async function loadReviews() {
     const res = await fetch("/api/review/retrieve/all", {
       headers: { Authorization: `Bearer ${token}` },
     });
+    if (res.status === 401 || res.status === 403) {
+      logout();
+      return;
+    }
     const data = await res.json();
 
     if (!data.success) {
@@ -53,7 +57,7 @@ function renderReviews(reviews) {
 
   listEl.innerHTML = reviews
     .map((r) => {
-      const stars = "★".repeat(r.rating) + "☆".repeat(5 - r.rating);
+      const stars = "&#9733;".repeat(r.rating) + "&#9734;".repeat(5 - r.rating);
       const updated = r.updatedAt ? new Date(r.updatedAt).toLocaleString() : "-";
       return `
         <div class="review-card">

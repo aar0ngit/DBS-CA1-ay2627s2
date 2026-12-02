@@ -25,14 +25,11 @@ body {
 .nav-brand {
   display: flex;
   align-items: center;
-  gap: 8px;
   color: #fff;
   font-size: 1.1rem;
   font-weight: 700;
   text-decoration: none;
 }
-
-.nav-icon { font-size: 1.4rem; }
 
 .nav-links {
   display: flex;

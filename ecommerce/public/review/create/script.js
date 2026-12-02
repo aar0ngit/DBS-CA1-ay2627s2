@@ -1,3 +1,5 @@
+let productMap = {};
+
 document.addEventListener("DOMContentLoaded", () => {
   const token = localStorage.getItem("token");
   if (!token) {
@@ -19,6 +21,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
   loadProductSuggestions();
 
+  document.getElementById("productId").addEventListener("input", (e) => {
+    const name = productMap[e.target.value];
+    document.getElementById("pageTitle").textContent = name
+      ? `Create Review for ${name}`
+      : "Create Review";
+  });
+
   document.getElementById("createReviewForm").addEventListener("submit", handleCreateReview);
 });
 
@@ -28,8 +37,16 @@ async function loadProductSuggestions() {
     const res = await fetch("/api/product/retrieve/all", {
       headers: { Authorization: `Bearer ${token}` },
     });
+    if (res.status === 401 || res.status === 403) {
+      logout();
+      return;
+    }
     const data = await res.json();
     if (data.success && Array.isArray(data.products)) {
+      productMap = {};
+      data.products.forEach((p) => {
+        productMap[String(p.id)] = p.name;
+      });
       const list = document.getElementById("productList");
       list.innerHTML = data.products
         .map((p) => `<option value="${p.id}">${p.name}</option>`)
@@ -59,10 +76,16 @@ async function handleCreateReview(e) {
       body: JSON.stringify({ productId, rating, reviewText }),
     });
 
+    if (res.status === 401 || res.status === 403) {
+      logout();
+      return;
+    }
+
     const data = await res.json();
     if (data.success) {
       showMessage(msgEl, data.message || "Review created successfully.", "success");
       document.getElementById("createReviewForm").reset();
+      document.getElementById("pageTitle").textContent = "Create Review";
       localStorage.removeItem("selectedProductId");
       localStorage.removeItem("selectedProductName");
     } else {
