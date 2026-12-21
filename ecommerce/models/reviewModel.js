@@ -33,3 +33,8 @@ module.exports = {
   updateReview,
   deleteReview,
 };
+
+module.exports.getProductReviews = async (productId) => {
+  const result = await query("SELECT * FROM public.get_product_reviews($1)", [productId]);
+  return result.rows;
+};

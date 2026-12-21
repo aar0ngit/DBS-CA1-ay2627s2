@@ -1,25 +1,15 @@
 const reviewModel = require("../models/reviewModel");
 
-const parseIntOrNull = (val) => {
-  if (val === undefined || val === null || val === "") return null;
-  const num = parseInt(val, 10);
-  return Number.isNaN(num) ? null : num;
-};
+const handleDbError = require("./dbError");
 
-const handleDbError = (err, res) => {
-  console.error(err);
-  if (err.code === "P0001" || err.code === "23505" || err.code === "23514" || err.code === "23503") {
-    return res.status(400).json({ success: false, message: err.message });
-  }
-  return res.status(500).json({ success: false, message: "Server error." });
-};
+const emptyToNull = (value) => value === "" ? null : value ?? null;
 
 const createReview = async (req, res) => {
   try {
     const memberId = req.user.id;
-    const productId = parseIntOrNull(req.body.productId);
-    const rating = parseIntOrNull(req.body.rating);
-    const reviewText = req.body.reviewText ?? null;
+    const productId = emptyToNull(req.body.productId);
+    const rating = emptyToNull(req.body.rating);
+    const reviewText = typeof req.body.reviewText === "string" ? req.body.reviewText : null;
 
     await reviewModel.createReview(memberId, productId, rating, reviewText);
     res.status(201).json({ success: true, message: "Review created successfully." });
@@ -41,9 +31,9 @@ const getReviews = async (req, res) => {
 const updateReview = async (req, res) => {
   try {
     const memberId = req.user.id;
-    const reviewId = parseIntOrNull(req.body.reviewId);
-    const rating = parseIntOrNull(req.body.rating);
-    const reviewText = req.body.reviewText ?? null;
+    const reviewId = emptyToNull(req.body.reviewId);
+    const rating = emptyToNull(req.body.rating);
+    const reviewText = typeof req.body.reviewText === "string" ? req.body.reviewText : null;
 
     await reviewModel.updateReview(memberId, reviewId, rating, reviewText);
     res.json({ success: true, message: "Review updated successfully." });
@@ -55,7 +45,7 @@ const updateReview = async (req, res) => {
 const deleteReview = async (req, res) => {
   try {
     const memberId = req.user.id;
-    const reviewId = parseIntOrNull(req.body.reviewId);
+    const reviewId = emptyToNull(req.body.reviewId);
 
     await reviewModel.deleteReview(memberId, reviewId);
     res.json({ success: true, message: "Review deleted successfully." });
@@ -69,4 +59,13 @@ module.exports = {
   getReviews,
   updateReview,
   deleteReview,
+};
+
+module.exports.getProductReviews = async (req, res) => {
+  try {
+    const reviews = await reviewModel.getProductReviews(req.params.productId);
+    res.json({ success: true, reviews });
+  } catch (err) {
+    handleDbError(err, res);
+  }
 };

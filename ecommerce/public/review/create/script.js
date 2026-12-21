@@ -48,9 +48,7 @@ async function loadProductSuggestions() {
         productMap[String(p.id)] = p.name;
       });
       const list = document.getElementById("productList");
-      list.innerHTML = data.products
-        .map((p) => `<option value="${p.id}">${p.name}</option>`)
-        .join("");
+      list.replaceChildren(...data.products.map(p => new Option(p.name, p.id)));
     }
   } catch (err) {
     console.error("Failed to load product list:", err);
