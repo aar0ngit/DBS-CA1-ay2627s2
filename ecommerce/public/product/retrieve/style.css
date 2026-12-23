@@ -319,3 +319,17 @@ body {
 
 .no-results-icon { font-size: 3rem; margin-bottom: 12px; }
 .no-results h3 { font-size: 1.1rem; margin-bottom: 6px; color: #555; }
+.product-body .product-type-badge { position: static; display: inline-block; margin-bottom: .7rem; }
+.product-body .write { margin-top: .5rem; color: #13577a; background: #eef6fa; }
+#productDetail { margin: auto; width: min(760px, 95vw); max-height: 90vh; padding: 24px;
+  border: 0; border-radius: 12px; color: #17374b; overflow-wrap: anywhere; }
+#productDetail::backdrop { background: #0f243477; }
+#productDetail .close { float: right; }
+#productDetail article { border-top: 1px solid #abc; margin-top: 16px; padding-top: 16px; }
+#productDetail p { white-space: pre-wrap; margin: 8px 0 16px; }
+#productDetail small { color: #516773; }
+#productDetail textarea { display: block; width: 100%; margin-top: 10px; padding: 8px; font: inherit; }
+#productDetail button { margin: 5px 8px 0 0; padding: 6px 12px; cursor: pointer;
+  background: #125d85; color: white; border: 0; border-radius: 5px; }
+.comment { margin: 12px 0 4px; border-left: 2px solid #a8cddd; padding-left: min(3%, 18px); }
+#productDetail [role=alert] { color: #a21c28; }

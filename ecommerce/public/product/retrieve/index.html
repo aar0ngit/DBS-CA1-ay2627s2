@@ -81,6 +81,27 @@
 
   </main>
 
+  <template id="productCard">
+    <div class="product-card">
+      <div class="product-body">
+        <div class="product-type-badge"></div>
+        <div class="product-name"></div>
+        <div class="product-description"></div>
+        <div class="product-country"></div>
+        <div class="product-meta"><span class="product-price"></span><span class="product-stock"></span></div>
+        <button class="btn-review view">View reviews and comments</button>
+        <button class="btn-review write">Write a Review</button>
+      </div>
+    </div>
+  </template>
+  <dialog id="productDetail" aria-labelledby="detailTitle">
+    <form method="dialog"><button class="close">Close</button></form>
+    <h2 id="detailTitle"></h2>
+    <p id="detailInfo"></p>
+    <h3>Reviews and comments</h3>
+    <div id="threads"></div>
+  </dialog>
+
   <footer class="footer">
     <p>© 2025 HydroMax Shop · ST0525 Database Systems CA1</p>
   </footer>
