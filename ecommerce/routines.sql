@@ -291,3 +291,394 @@ BEGIN
     END IF;
 END;
 $$ LANGUAGE plpgsql;
+
+
+-- Admin dashboard summary function
+
+CREATE OR REPLACE FUNCTION public.get_sale_order_summary(
+    p_start_date DATE DEFAULT NULL,
+    p_end_date DATE DEFAULT NULL,
+    p_product_type TEXT DEFAULT NULL,
+    p_gender TEXT DEFAULT NULL,
+    p_status TEXT DEFAULT NULL,
+    p_age_group TEXT DEFAULT NULL,
+    p_group_by TEXT DEFAULT 'detail',
+    p_sort_by TEXT DEFAULT 'latest',
+    p_min_total NUMERIC DEFAULT NULL
+)
+RETURNS TABLE (
+    group_name TEXT,
+    order_id INT,
+    latest_date TIMESTAMP,
+    customer VARCHAR,
+    gender CHAR,
+    product_name VARCHAR,
+    category VARCHAR,
+    unit_price NUMERIC,
+    status VARCHAR,
+    order_count BIGINT,
+    customer_count BIGINT,
+    quantity NUMERIC,
+    amount NUMERIC,
+    average_order NUMERIC
+)
+AS $$
+BEGIN
+    IF p_start_date > p_end_date THEN
+        RAISE EXCEPTION 'Start date must be on or before end date.';
+    END IF;
+
+    IF p_group_by IS NULL OR p_group_by NOT IN ('detail', 'product', 'category', 'member', 'age_group', 'totals') THEN
+        RAISE EXCEPTION 'Invalid grouping.';
+    END IF;
+
+    IF p_sort_by IS NULL OR p_sort_by NOT IN ('latest', 'amount', 'orders', 'quantity')
+       OR (p_group_by = 'detail' AND p_sort_by = 'orders') THEN
+        RAISE EXCEPTION 'Invalid sort for this grouping.';
+    END IF;
+
+    IF p_gender NOT IN ('M', 'F')
+       OR p_status NOT IN ('COMPLETED', 'PACKING', 'CANCELLED')
+       OR p_age_group NOT IN ('Under 25', '25-34', '35-44', '45+') THEN
+        RAISE EXCEPTION 'Invalid gender, status or age group.';
+    END IF;
+
+    IF p_min_total < 0
+       OR (p_min_total IS NOT NULL AND p_group_by IN ('detail', 'totals')) THEN
+        RAISE EXCEPTION 'Minimum total must be nonnegative and used only for groups.';
+    END IF;
+
+    IF p_group_by = 'detail' THEN
+        RETURN QUERY
+        SELECT
+            NULL::TEXT,
+            so.id,
+            so.order_datetime,
+            m.username,
+            m.gender,
+            p.name,
+            p.product_type,
+            p.unit_price,
+            so.status,
+            1::BIGINT,
+            1::BIGINT,
+            soi.quantity,
+            soi.quantity * p.unit_price,
+            ROUND(soi.quantity * p.unit_price, 2)
+        FROM (
+            SELECT
+                a.id, a.username, a.gender,
+                CASE
+                    WHEN a.age_years < 25 THEN 'Under 25'
+                    WHEN a.age_years < 35 THEN '25-34'
+                    WHEN a.age_years < 45 THEN '35-44'
+                    ELSE '45+'
+                END AS age_band
+            FROM (
+                SELECT
+                    b.id, b.username, b.gender,
+                    EXTRACT(YEAR FROM CURRENT_DATE) - EXTRACT(YEAR FROM b.dob)
+                    - CASE
+                        WHEN EXTRACT(MONTH FROM CURRENT_DATE) < EXTRACT(MONTH FROM b.dob)
+                          OR (EXTRACT(MONTH FROM CURRENT_DATE) = EXTRACT(MONTH FROM b.dob)
+                              AND EXTRACT(DAY FROM CURRENT_DATE) < EXTRACT(DAY FROM b.dob))
+                        THEN 1 ELSE 0
+                      END AS age_years
+                FROM public.member b
+            ) a
+        ) m
+        JOIN public.sale_order so ON so.member_id = m.id
+        JOIN public.sale_order_item soi ON soi.sale_order_id = so.id
+        JOIN public.product p ON p.id = soi.product_id
+        WHERE (p_start_date IS NULL OR so.order_datetime >= p_start_date)
+          AND (p_end_date IS NULL OR so.order_datetime < p_end_date + 1)
+          AND (p_product_type IS NULL OR p.product_type = p_product_type)
+          AND (p_gender IS NULL OR m.gender = p_gender)
+          AND (p_status IS NULL OR so.status = p_status)
+          AND (p_age_group IS NULL OR m.age_band = p_age_group)
+        ORDER BY
+            CASE WHEN p_sort_by = 'latest' THEN so.order_datetime END DESC,
+            CASE WHEN p_sort_by = 'amount' THEN soi.quantity * p.unit_price END DESC,
+            CASE WHEN p_sort_by = 'quantity' THEN soi.quantity END DESC,
+            so.id DESC, soi.id ASC;
+
+    ELSIF p_group_by = 'totals' THEN
+        RETURN QUERY
+        SELECT
+            NULL::TEXT,
+            NULL::INT,
+            MAX(so.order_datetime),
+            NULL::VARCHAR,
+            NULL::CHAR,
+            NULL::VARCHAR,
+            NULL::VARCHAR,
+            NULL::NUMERIC,
+            NULL::VARCHAR,
+            COUNT(DISTINCT so.id),
+            COUNT(DISTINCT m.id),
+            SUM(soi.quantity),
+            SUM(soi.quantity * p.unit_price),
+            ROUND(SUM(soi.quantity * p.unit_price) / COUNT(DISTINCT so.id), 2)
+        FROM (
+            SELECT
+                a.id, a.gender,
+                CASE
+                    WHEN a.age_years < 25 THEN 'Under 25'
+                    WHEN a.age_years < 35 THEN '25-34'
+                    WHEN a.age_years < 45 THEN '35-44'
+                    ELSE '45+'
+                END AS age_band
+            FROM (
+                SELECT
+                    b.id, b.gender,
+                    EXTRACT(YEAR FROM CURRENT_DATE) - EXTRACT(YEAR FROM b.dob)
+                    - CASE
+                        WHEN EXTRACT(MONTH FROM CURRENT_DATE) < EXTRACT(MONTH FROM b.dob)
+                          OR (EXTRACT(MONTH FROM CURRENT_DATE) = EXTRACT(MONTH FROM b.dob)
+                              AND EXTRACT(DAY FROM CURRENT_DATE) < EXTRACT(DAY FROM b.dob))
+                        THEN 1 ELSE 0
+                      END AS age_years
+                FROM public.member b
+            ) a
+        ) m
+        JOIN public.sale_order so ON so.member_id = m.id
+        JOIN public.sale_order_item soi ON soi.sale_order_id = so.id
+        JOIN public.product p ON p.id = soi.product_id
+        WHERE (p_start_date IS NULL OR so.order_datetime >= p_start_date)
+          AND (p_end_date IS NULL OR so.order_datetime < p_end_date + 1)
+          AND (p_product_type IS NULL OR p.product_type = p_product_type)
+          AND (p_gender IS NULL OR m.gender = p_gender)
+          AND (p_status IS NULL OR so.status = p_status)
+          AND (p_age_group IS NULL OR m.age_band = p_age_group)
+        HAVING COUNT(DISTINCT so.id) > 0;
+
+    ELSIF p_group_by = 'member' THEN
+        RETURN QUERY
+        SELECT
+            m.username::TEXT,
+            NULL::INT,
+            MAX(so.order_datetime),
+            NULL::VARCHAR,
+            NULL::CHAR,
+            NULL::VARCHAR,
+            NULL::VARCHAR,
+            NULL::NUMERIC,
+            NULL::VARCHAR,
+            COUNT(DISTINCT so.id),
+            COUNT(DISTINCT m.id),
+            SUM(soi.quantity),
+            SUM(soi.quantity * p.unit_price),
+            ROUND(SUM(soi.quantity * p.unit_price) / COUNT(DISTINCT so.id), 2)
+        FROM (
+            SELECT
+                a.id, a.username, a.gender,
+                CASE
+                    WHEN a.age_years < 25 THEN 'Under 25'
+                    WHEN a.age_years < 35 THEN '25-34'
+                    WHEN a.age_years < 45 THEN '35-44'
+                    ELSE '45+'
+                END AS age_band
+            FROM (
+                SELECT
+                    b.id, b.username, b.gender,
+                    EXTRACT(YEAR FROM CURRENT_DATE) - EXTRACT(YEAR FROM b.dob)
+                    - CASE
+                        WHEN EXTRACT(MONTH FROM CURRENT_DATE) < EXTRACT(MONTH FROM b.dob)
+                          OR (EXTRACT(MONTH FROM CURRENT_DATE) = EXTRACT(MONTH FROM b.dob)
+                              AND EXTRACT(DAY FROM CURRENT_DATE) < EXTRACT(DAY FROM b.dob))
+                        THEN 1 ELSE 0
+                      END AS age_years
+                FROM public.member b
+            ) a
+        ) m
+        JOIN public.sale_order so ON so.member_id = m.id
+        JOIN public.sale_order_item soi ON soi.sale_order_id = so.id
+        JOIN public.product p ON p.id = soi.product_id
+        WHERE (p_start_date IS NULL OR so.order_datetime >= p_start_date)
+          AND (p_end_date IS NULL OR so.order_datetime < p_end_date + 1)
+          AND (p_product_type IS NULL OR p.product_type = p_product_type)
+          AND (p_gender IS NULL OR m.gender = p_gender)
+          AND (p_status IS NULL OR so.status = p_status)
+          AND (p_age_group IS NULL OR m.age_band = p_age_group)
+        GROUP BY m.id, m.username
+        HAVING p_min_total IS NULL OR SUM(soi.quantity * p.unit_price) >= p_min_total
+        ORDER BY
+            CASE WHEN p_sort_by = 'latest' THEN MAX(so.order_datetime) END DESC,
+            CASE WHEN p_sort_by = 'amount' THEN SUM(soi.quantity * p.unit_price) END DESC,
+            CASE WHEN p_sort_by = 'orders' THEN COUNT(DISTINCT so.id) END DESC,
+            CASE WHEN p_sort_by = 'quantity' THEN SUM(soi.quantity) END DESC,
+            m.username ASC, m.id ASC;
+
+    ELSIF p_group_by = 'product' THEN
+        RETURN QUERY
+        SELECT
+            p.name::TEXT,
+            NULL::INT,
+            MAX(so.order_datetime),
+            NULL::VARCHAR,
+            NULL::CHAR,
+            NULL::VARCHAR,
+            NULL::VARCHAR,
+            NULL::NUMERIC,
+            NULL::VARCHAR,
+            COUNT(DISTINCT so.id),
+            COUNT(DISTINCT m.id),
+            SUM(soi.quantity),
+            SUM(soi.quantity * p.unit_price),
+            ROUND(SUM(soi.quantity * p.unit_price) / COUNT(DISTINCT so.id), 2)
+        FROM (
+            SELECT
+                a.id, a.gender,
+                CASE
+                    WHEN a.age_years < 25 THEN 'Under 25'
+                    WHEN a.age_years < 35 THEN '25-34'
+                    WHEN a.age_years < 45 THEN '35-44'
+                    ELSE '45+'
+                END AS age_band
+            FROM (
+                SELECT
+                    b.id, b.gender,
+                    EXTRACT(YEAR FROM CURRENT_DATE) - EXTRACT(YEAR FROM b.dob)
+                    - CASE
+                        WHEN EXTRACT(MONTH FROM CURRENT_DATE) < EXTRACT(MONTH FROM b.dob)
+                          OR (EXTRACT(MONTH FROM CURRENT_DATE) = EXTRACT(MONTH FROM b.dob)
+                              AND EXTRACT(DAY FROM CURRENT_DATE) < EXTRACT(DAY FROM b.dob))
+                        THEN 1 ELSE 0
+                      END AS age_years
+                FROM public.member b
+            ) a
+        ) m
+        JOIN public.sale_order so ON so.member_id = m.id
+        JOIN public.sale_order_item soi ON soi.sale_order_id = so.id
+        JOIN public.product p ON p.id = soi.product_id
+        WHERE (p_start_date IS NULL OR so.order_datetime >= p_start_date)
+          AND (p_end_date IS NULL OR so.order_datetime < p_end_date + 1)
+          AND (p_product_type IS NULL OR p.product_type = p_product_type)
+          AND (p_gender IS NULL OR m.gender = p_gender)
+          AND (p_status IS NULL OR so.status = p_status)
+          AND (p_age_group IS NULL OR m.age_band = p_age_group)
+        GROUP BY p.id, p.name
+        HAVING p_min_total IS NULL OR SUM(soi.quantity * p.unit_price) >= p_min_total
+        ORDER BY
+            CASE WHEN p_sort_by = 'latest' THEN MAX(so.order_datetime) END DESC,
+            CASE WHEN p_sort_by = 'amount' THEN SUM(soi.quantity * p.unit_price) END DESC,
+            CASE WHEN p_sort_by = 'orders' THEN COUNT(DISTINCT so.id) END DESC,
+            CASE WHEN p_sort_by = 'quantity' THEN SUM(soi.quantity) END DESC,
+            p.name ASC, p.id ASC;
+
+    ELSIF p_group_by = 'category' THEN
+        RETURN QUERY
+        SELECT
+            p.product_type::TEXT,
+            NULL::INT,
+            MAX(so.order_datetime),
+            NULL::VARCHAR,
+            NULL::CHAR,
+            NULL::VARCHAR,
+            NULL::VARCHAR,
+            NULL::NUMERIC,
+            NULL::VARCHAR,
+            COUNT(DISTINCT so.id),
+            COUNT(DISTINCT m.id),
+            SUM(soi.quantity),
+            SUM(soi.quantity * p.unit_price),
+            ROUND(SUM(soi.quantity * p.unit_price) / COUNT(DISTINCT so.id), 2)
+        FROM (
+            SELECT
+                a.id, a.gender,
+                CASE
+                    WHEN a.age_years < 25 THEN 'Under 25'
+                    WHEN a.age_years < 35 THEN '25-34'
+                    WHEN a.age_years < 45 THEN '35-44'
+                    ELSE '45+'
+                END AS age_band
+            FROM (
+                SELECT
+                    b.id, b.gender,
+                    EXTRACT(YEAR FROM CURRENT_DATE) - EXTRACT(YEAR FROM b.dob)
+                    - CASE
+                        WHEN EXTRACT(MONTH FROM CURRENT_DATE) < EXTRACT(MONTH FROM b.dob)
+                          OR (EXTRACT(MONTH FROM CURRENT_DATE) = EXTRACT(MONTH FROM b.dob)
+                              AND EXTRACT(DAY FROM CURRENT_DATE) < EXTRACT(DAY FROM b.dob))
+                        THEN 1 ELSE 0
+                      END AS age_years
+                FROM public.member b
+            ) a
+        ) m
+        JOIN public.sale_order so ON so.member_id = m.id
+        JOIN public.sale_order_item soi ON soi.sale_order_id = so.id
+        JOIN public.product p ON p.id = soi.product_id
+        WHERE (p_start_date IS NULL OR so.order_datetime >= p_start_date)
+          AND (p_end_date IS NULL OR so.order_datetime < p_end_date + 1)
+          AND (p_product_type IS NULL OR p.product_type = p_product_type)
+          AND (p_gender IS NULL OR m.gender = p_gender)
+          AND (p_status IS NULL OR so.status = p_status)
+          AND (p_age_group IS NULL OR m.age_band = p_age_group)
+        GROUP BY p.product_type
+        HAVING p_min_total IS NULL OR SUM(soi.quantity * p.unit_price) >= p_min_total
+        ORDER BY
+            CASE WHEN p_sort_by = 'latest' THEN MAX(so.order_datetime) END DESC,
+            CASE WHEN p_sort_by = 'amount' THEN SUM(soi.quantity * p.unit_price) END DESC,
+            CASE WHEN p_sort_by = 'orders' THEN COUNT(DISTINCT so.id) END DESC,
+            CASE WHEN p_sort_by = 'quantity' THEN SUM(soi.quantity) END DESC,
+            p.product_type ASC;
+
+    ELSIF p_group_by = 'age_group' THEN
+        RETURN QUERY
+        SELECT
+            m.age_band::TEXT,
+            NULL::INT,
+            MAX(so.order_datetime),
+            NULL::VARCHAR,
+            NULL::CHAR,
+            NULL::VARCHAR,
+            NULL::VARCHAR,
+            NULL::NUMERIC,
+            NULL::VARCHAR,
+            COUNT(DISTINCT so.id),
+            COUNT(DISTINCT m.id),
+            SUM(soi.quantity),
+            SUM(soi.quantity * p.unit_price),
+            ROUND(SUM(soi.quantity * p.unit_price) / COUNT(DISTINCT so.id), 2)
+        FROM (
+            SELECT
+                a.id, a.gender,
+                CASE
+                    WHEN a.age_years < 25 THEN 'Under 25'
+                    WHEN a.age_years < 35 THEN '25-34'
+                    WHEN a.age_years < 45 THEN '35-44'
+                    ELSE '45+'
+                END AS age_band
+            FROM (
+                SELECT
+                    b.id, b.gender,
+                    EXTRACT(YEAR FROM CURRENT_DATE) - EXTRACT(YEAR FROM b.dob)
+                    - CASE
+                        WHEN EXTRACT(MONTH FROM CURRENT_DATE) < EXTRACT(MONTH FROM b.dob)
+                          OR (EXTRACT(MONTH FROM CURRENT_DATE) = EXTRACT(MONTH FROM b.dob)
+                              AND EXTRACT(DAY FROM CURRENT_DATE) < EXTRACT(DAY FROM b.dob))
+                        THEN 1 ELSE 0
+                      END AS age_years
+                FROM public.member b
+            ) a
+        ) m
+        JOIN public.sale_order so ON so.member_id = m.id
+        JOIN public.sale_order_item soi ON soi.sale_order_id = so.id
+        JOIN public.product p ON p.id = soi.product_id
+        WHERE (p_start_date IS NULL OR so.order_datetime >= p_start_date)
+          AND (p_end_date IS NULL OR so.order_datetime < p_end_date + 1)
+          AND (p_product_type IS NULL OR p.product_type = p_product_type)
+          AND (p_gender IS NULL OR m.gender = p_gender)
+          AND (p_status IS NULL OR so.status = p_status)
+          AND (p_age_group IS NULL OR m.age_band = p_age_group)
+        GROUP BY m.age_band
+        HAVING p_min_total IS NULL OR SUM(soi.quantity * p.unit_price) >= p_min_total
+        ORDER BY
+            CASE WHEN p_sort_by = 'latest' THEN MAX(so.order_datetime) END DESC,
+            CASE WHEN p_sort_by = 'amount' THEN SUM(soi.quantity * p.unit_price) END DESC,
+            CASE WHEN p_sort_by = 'orders' THEN COUNT(DISTINCT so.id) END DESC,
+            CASE WHEN p_sort_by = 'quantity' THEN SUM(soi.quantity) END DESC,
+            m.age_band ASC;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;

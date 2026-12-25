@@ -17,6 +17,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/product", productRoutes);
 app.use("/api/review", reviewRoutes);
 app.use("/api/comment", require("./routes/comments"));
+app.use("/api/admin", require("./routes/admin"));
 
 
 // Serve HTML pages
@@ -49,6 +50,6 @@ app.get("/admin/dashboard/salesOrderSummary", (req, res) => {
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`);
+app.listen(PORT, "127.0.0.1", () => {
+  console.log(`Server running on http://127.0.0.1:${PORT}`);
 });
