@@ -56,7 +56,7 @@
       <div class="page-title-bar">
         <div>
           <h1 class="page-title">Sales Order Summary</h1>
-          <p class="page-subtitle">Filter, sort and analyse sales data across all orders</p>
+          <p class="page-subtitle">Totals before minimum group filter. Select Completed for sales revenue.</p>
         </div>
         <div class="title-actions">
           <button class="btn-export" onclick="exportCSV()">⬇ Export CSV</button>
@@ -76,7 +76,7 @@
           <div class="stat-icon" style="background:#d4edda;">💰</div>
           <div class="stat-info">
             <div class="stat-value" id="statTotalRevenue">–</div>
-            <div class="stat-label">Total Revenue</div>
+            <div class="stat-label">Order value</div>
           </div>
         </div>
         <div class="stat-card">
@@ -151,14 +151,35 @@
           <div class="filter-group">
             <label class="filter-label">Sort By</label>
             <select id="sortBy" class="filter-input">
-              <option value="order_date">Order Date (Latest First)</option>
-              <option value="total_amount">Total Amount (Highest First)</option>
-              <option value="customer_name">Customer Name (A–Z)</option>
-              <option value="status">Status</option>
+              <option value="latest">Latest order</option>
+              <option value="amount">Highest value</option>
+              <option value="orders">Most orders</option>
+              <option value="quantity">Highest quantity</option>
             </select>
           </div>
+          <div class="filter-group">
+            <label class="filter-label" for="groupBy">Group by</label>
+            <select id="groupBy" class="filter-input">
+              <option value="detail">Order lines</option>
+              <option value="member">Member</option>
+              <option value="product">Product</option>
+              <option value="category">Category</option>
+              <option value="age_group">Current age group</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label class="filter-label" for="ageGroup">Current age group</label>
+            <select id="ageGroup" class="filter-input">
+              <option value="">All ages</option>
+              <option>Under 25</option><option>25-34</option><option>35-44</option><option>45+</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label class="filter-label" for="minTotal">Minimum group total (S$)</label>
+            <input class="filter-input" type="number" min="0" step="0.01" id="minTotal" placeholder="Grouped results only"/>
+          </div>
 
-          <!-- Gender (bonus filter) -->
+          <!-- Gender -->
           <div class="filter-group">
             <label class="filter-label">Gender</label>
             <select id="genderFilter" class="filter-input">
@@ -181,7 +202,7 @@
 
         </div>
 
-        <!-- Search Button -->
+        <!-- Search -->
         <div class="filter-actions">
           <button class="btn-search" onclick="loadSummary()">
             🔍 Search
